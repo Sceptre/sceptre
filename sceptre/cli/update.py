@@ -7,6 +7,7 @@ from sceptre.context import SceptreContext
 from sceptre.cli.helpers import catch_exceptions, confirmation
 from sceptre.cli.helpers import write, stack_status_exit_code
 from sceptre.cli.helpers import simplify_change_set_description
+from sceptre.cli.path_processor import process_path
 from sceptre.stack_status import StackChangeSetStatus
 from sceptre.plan.plan import SceptrePlan
 
@@ -43,6 +44,8 @@ def update_command(
     """
     Updates a stack for a given config PATH. Or perform an update via
     change-set when the change-set flag is set.
+
+    Supports path patterns via installed plugins.
     \f
 
     :param path: Path to execute the command on.
@@ -55,6 +58,15 @@ def update_command(
     :type yes: bool
     :param disable_rollback: A flag to disable cloudformation rollback.
     """
+    # Process path using registered plugins (e.g., wildcard expansion)
+    project_path = ctx.obj.get("project_path")
+    path, force_confirm, matched_files = process_path(
+        path, project_path, "config", "update"
+    )
+
+    # If plugin forces confirmation, override --yes flag
+    if force_confirm:
+        yes = False
 
     context = SceptreContext(
         command_path=path,
@@ -65,6 +77,7 @@ def update_command(
         output_format=ctx.obj.get("output_format"),
         ignore_dependencies=ctx.obj.get("ignore_dependencies"),
         max_concurrency=max_concurrency,
+        command_stack_paths=matched_files,
     )
 
     plan = SceptrePlan(context)
