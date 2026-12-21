@@ -1050,9 +1050,26 @@ class TestCli:
         assert response == '"2016-05-03 00:00:00"'
 
     def test_generate_yaml_with_string(self):
-        # Test that _generate_yaml properly dumps a string to YAML format
+        # A string is already the text to print (e.g. a template body), so
+        # _generate_yaml returns it unchanged instead of quoting it as a scalar
         result = _generate_yaml("test string")
-        assert "test string\n" in result
+        assert result == "test string"
+
+    def test_dump_template_prints_template_body_unchanged(self):
+        template = (
+            "---\n"
+            "AWSTemplateFormatVersion: '2010-09-09'\n"
+            "# A comment\n"
+            "Resources:\n"
+            "  Topic:\n"
+            "    Type: AWS::SNS::Topic\n"
+        )
+        self.mock_stack_actions.dump_template.return_value = template
+
+        result = self.runner.invoke(cli, ["dump", "template", "dev/vpc.yaml"])
+
+        assert result.exit_code == 0
+        assert result.output == template + "\n"
 
     def test_generate_yaml_with_dict(self):
         # Test that _generate_yaml properly dumps a dict to YAML format
