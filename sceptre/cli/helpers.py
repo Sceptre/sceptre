@@ -152,6 +152,10 @@ def _generate_yaml(stream):
     elif isinstance(stream, dict):
         return yaml.dump(stream, **kwargs)
 
+    elif isinstance(stream, str):
+        # Strings, such as a template body, are already the text to print
+        return stream
+
     else:
         try:
             return yaml.safe_dump(stream, **kwargs)
