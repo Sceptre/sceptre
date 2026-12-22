@@ -75,7 +75,7 @@ class TestConnectionManager(object):
         assert connection_manager._boto_sessions == {}
         assert connection_manager._clients == {}
         assert connection_manager._stack_keys == {
-            "stack": (self.region, "profile", "sceptre_role")
+            "stack": [(self.region, "profile", "sceptre_role")]
         }
 
     def test_repr(self):
@@ -543,9 +543,9 @@ class TestConnectionManager(object):
 
     def set_target_stack_settings(self, stack_name, profile, region, role):
         self.connection_manager._stack_keys = settings = defaultdict(
-            lambda: ("wrong", "wrong", "wrong")
+            lambda: [("wrong", "wrong", "wrong")]
         )
-        settings[stack_name] = (region, profile, role)
+        settings[stack_name] = [(region, profile, role)]
 
     def test_call__profile_region_set__role_is_stack_default__uses_instance_role(self):
         service = "s3"
@@ -667,6 +667,40 @@ class TestConnectionManager(object):
             sceptre_role=None,
         )
         expected_client.list_buckets.assert_any_call()
+
+    @pytest.mark.parametrize(
+        "own_settings, other_settings",
+        [
+            (("us-west-2", "prod", None), ("ca-central-1", "prod", None)),
+            (("us-west-2", "prod", None), ("us-west-2", "dev", None)),
+            (("us-west-2", None, "prod-role"), ("us-west-2", None, "dev-role")),
+        ],
+        ids=["region", "profile", "sceptre_role"],
+    )
+    @pytest.mark.parametrize("own_is_first", [True, False])
+    def test_call__several_stacks_have_the_same_name__uses_the_one_with_the_current_stack_settings(
+        self, own_settings, other_settings, own_is_first
+    ):
+        order = [own_settings, other_settings]
+        for region, profile, role in order if own_is_first else reversed(order):
+            ConnectionManager(
+                region, profile=profile, stack_name="target", sceptre_role=role
+            )
+        region, profile, role = own_settings
+        self.set_connection_manager_vars(profile, region, role)
+        expected_client = self.set_up_expected_client(
+            "cloudformation", "target", profile, region, role
+        )
+
+        self.connection_manager.call(
+            "cloudformation",
+            "describe_stacks",
+            stack_name="target",
+            profile=None,
+            region=None,
+            sceptre_role=None,
+        )
+        expected_client.describe_stacks.assert_called_once_with()
 
     def test_call__stack_name_set_not_cached__profile_region_and_role_are_none__uses_current_stack_settings(
         self,
