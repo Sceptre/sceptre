@@ -49,7 +49,9 @@ class SceptrePlan(object):
 
         self.config_reader = ConfigReader(context)
         all_stacks, command_stacks = self.config_reader.construct_stacks()
-        self.graph = StackGraph(all_stacks)
+        self.graph = StackGraph(
+            all_stacks, ignore_dependencies=context.ignore_dependencies
+        )
         self.command_stacks = command_stacks
         self.max_concurrency = self.context.max_concurrency
 

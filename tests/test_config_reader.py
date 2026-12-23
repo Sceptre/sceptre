@@ -406,6 +406,47 @@ class TestConfigReader(object):
         assert {str(stack) for stack in all_stacks} == expected_stacks
         assert {str(stack) for stack in command_stacks} == expected_command_stacks
 
+    def test_construct_stacks__ignore_dependencies__stack_output_can_still_resolve(
+        self,
+    ):
+        project_path, config_dir = self.create_project()
+
+        for rel_path in ["A/1.yaml", "A/2.yaml"]:
+            config = {
+                "region": "region",
+                "project_code": "project_code",
+                "template": {"path": rel_path},
+            }
+            if rel_path == "A/2.yaml":
+                config["dependencies"] = ["A/1.yaml"]
+            self.write_config(os.path.join(config_dir, rel_path), config)
+
+        with open(os.path.join(config_dir, "A/2.yaml"), "a") as config_file:
+            config_file.write("parameters:\n  Name: !stack_output A/1.yaml::Name\n")
+
+        context = SceptreContext(
+            project_path=project_path,
+            command_path="A/2.yaml",
+            ignore_dependencies=True,
+        )
+        _, command_stacks = ConfigReader(context).construct_stacks()
+        (stack,) = command_stacks
+        assert set(stack.config["dependencies"]) == {"A/1.yaml"}
+
+        with patch(
+            "sceptre.resolvers.stack_output.StackOutput._get_output_value",
+            return_value="output_value",
+        ) as get_output_value:
+            assert stack.parameters == {"Name": "output_value"}
+
+        get_output_value.assert_called_once_with(
+            "project_code-A-1",
+            "Name",
+            profile=None,
+            region="region",
+            sceptre_role=None,
+        )
+
     def test_construct_stacks_with_disable_rollback_command_param(self):
         project_path, config_dir = self.create_project()
 
