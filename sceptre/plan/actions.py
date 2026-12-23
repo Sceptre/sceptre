@@ -590,7 +590,7 @@ class StackActions:
         status = change_set.get("Status")
         reason = change_set.get("StatusReason")
 
-        return_val = 0
+        return_val = StackStatus.FAILED
 
         if status == "FAILED" and self._change_set_creation_failed_due_to_no_changes(
             reason
@@ -600,7 +600,7 @@ class StackActions:
                     change_set.get("StackName")
                 )
             )
-            return return_val
+            return StackStatus.COMPLETE
 
         try:
             return_val = self._execute_change_set(change_set_name)

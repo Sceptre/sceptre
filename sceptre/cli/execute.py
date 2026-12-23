@@ -2,7 +2,7 @@ import click
 
 from typing import Optional
 from sceptre.context import SceptreContext
-from sceptre.cli.helpers import catch_exceptions, confirmation
+from sceptre.cli.helpers import catch_exceptions, confirmation, stack_status_exit_code
 from sceptre.plan.plan import SceptrePlan
 
 
@@ -45,4 +45,5 @@ def execute_command(ctx, path, change_set_name, yes, disable_rollback: Optional[
         change_set=change_set_name,
         command_path=path,
     )
-    plan.execute_change_set(change_set_name)
+    responses = plan.execute_change_set(change_set_name)
+    exit(stack_status_exit_code(responses.values()))

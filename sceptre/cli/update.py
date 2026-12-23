@@ -108,7 +108,8 @@ def update_command(
 
             # Execute change set if happy with changes
             if yes or click.confirm("Proceed with stack update?"):
-                plan.execute_change_set(change_set_name)
+                responses = plan.execute_change_set(change_set_name)
+                exit(stack_status_exit_code(responses.values()))
 
         finally:
             # Clean up by deleting change set
