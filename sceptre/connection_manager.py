@@ -103,6 +103,8 @@ class ConnectionManager(object):
     # Only populated for sessions created via an assume_role call (sceptre_role).
     _boto_session_expirations = {}
     _clients = {}
+    # Maps stack names to the settings of every stack with that name. The same name can exist in
+    # more than one region or account.
     _stack_keys = {}
 
     iam_role = create_deprecated_alias_property(
@@ -133,7 +135,9 @@ class ConnectionManager(object):
         self.sceptre_role_session_duration = sceptre_role_session_duration
 
         if stack_name:
-            self._stack_keys[stack_name] = (region, profile, sceptre_role)
+            self._stack_keys.setdefault(stack_name, []).append(
+                (region, profile, sceptre_role)
+            )
 
         self._session_class = session_class
         self._get_envs = get_envs_func
@@ -459,6 +463,23 @@ class ConnectionManager(object):
 
             return self._clients[key]
 
+    def _get_stack_settings(self, stack_name: str):
+        """
+        Returns the region, profile and sceptre_role of the stack with this name. If there are
+        several, the one closest to the settings of the current stack is used.
+
+        :param stack_name: The name of the stack to look up.
+        :returns: A tuple of region, profile and sceptre_role.
+        """
+        return max(
+            reversed(self._stack_keys[stack_name]),
+            key=lambda settings: (
+                settings[0] == self.region,
+                settings[1] == self.profile,
+                settings[2] == self.sceptre_role,
+            ),
+        )
+
     @_retry_boto_call
     def call(
         self,
@@ -509,9 +530,9 @@ class ConnectionManager(object):
         # but needing to interact with Stack B using Stack B's configurations. This is mostly only
         # done when we're getting Stack B's outputs to resolve for Stack A's configuration.
         if stack_name and stack_name in self._stack_keys:
-            stack_region, stack_profile, stack_sceptre_role = self._stack_keys[
+            stack_region, stack_profile, stack_sceptre_role = self._get_stack_settings(
                 stack_name
-            ]
+            )
             sceptre_role = self._coalesce_sceptre_role(iam_role, sceptre_role)
             # For historical/legacy purposes, if `None` is explicitly passed for all three parameters,
             # this will be interpreted to mean we're going to use the profile/region/role configuration
