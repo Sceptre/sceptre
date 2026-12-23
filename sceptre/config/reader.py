@@ -311,30 +311,31 @@ class ConfigReader(object):
         """
         stacks = set()
         for stack in stack_map.values():
-            if not self.context.ignore_dependencies:
-                for i, dep in enumerate(stack.dependencies):
-                    try:
-                        if not isinstance(dep, Stack):
-                            # If the dependency was inherited from a stack group, it might already
-                            # have been mapped and so doesn't need to be mapped again.
-                            stack.dependencies[i] = stack_map[sceptreise_path(dep)]
-                    except KeyError:
-                        raise DependencyDoesNotExistError(
-                            "{stackname}: Dependency {dep} not found. "
-                            "Valid dependency names are: "
-                            "{stackkeys}. "
-                            "Please make sure that your dependencies stack_outputs "
-                            "have their full path from `config` defined.".format(
-                                stackname=stack.name,
-                                dep=dep,
-                                stackkeys=", ".join(stack_map.keys()),
-                            )
+            if self.context.ignore_dependencies:
+                # This list can be the one in the Stack's config, which `dump config`
+                # prints, so map a copy to leave the config's Stack names as written.
+                stack.dependencies = list(stack.dependencies)
+            for i, dep in enumerate(stack.dependencies):
+                try:
+                    if not isinstance(dep, Stack):
+                        # If the dependency was inherited from a stack group, it might already
+                        # have been mapped and so doesn't need to be mapped again.
+                        stack.dependencies[i] = stack_map[sceptreise_path(dep)]
+                except KeyError:
+                    raise DependencyDoesNotExistError(
+                        "{stackname}: Dependency {dep} not found. "
+                        "Valid dependency names are: "
+                        "{stackkeys}. "
+                        "Please make sure that your dependencies stack_outputs "
+                        "have their full path from `config` defined.".format(
+                            stackname=stack.name,
+                            dep=dep,
+                            stackkeys=", ".join(stack_map.keys()),
                         )
-                # We deduplicate the dependencies using a set here, since it's possible that a given
-                # dependency ends up in the list multiple times.
-                stack.dependencies = list(set(stack.dependencies))
-            else:
-                stack.dependencies = []
+                    )
+            # We deduplicate the dependencies using a set here, since it's possible that a given
+            # dependency ends up in the list multiple times.
+            stack.dependencies = list(set(stack.dependencies))
             stacks.add(stack)
         return stacks
 

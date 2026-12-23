@@ -22,16 +22,18 @@ class StackGraph(object):
     of Stacks.
     """
 
-    def __init__(self, stacks):
+    def __init__(self, stacks, ignore_dependencies=False):
         """
         Initialises a StackGraph based on a `set` of Stacks.
 
         :param stacks: A set of Stacks.
         :type stacks: set
+        :param ignore_dependencies: If True, add the Stacks without any edges.
+        :type ignore_dependencies: bool
         """
         self.logger = logging.getLogger(__name__)
         self.graph = nx.DiGraph()
-        self._generate_graph(stacks)
+        self._generate_graph(stacks, ignore_dependencies)
 
     def __repr__(self):
         return str(nx.convert.to_dict_of_lists(self.graph))
@@ -68,16 +70,19 @@ class StackGraph(object):
         """
         return self.graph.remove_node(stack)
 
-    def _generate_graph(self, stacks):
+    def _generate_graph(self, stacks, ignore_dependencies=False):
         """
         Generates the graph for the StackGraph object.
 
         :param stacks: A set of Stacks
         :type stacks: set
+        :param ignore_dependencies: If True, add the Stacks without any edges.
+        :type ignore_dependencies: bool
         """
 
         for stack in stacks:
-            self._generate_edges(stack, stack.dependencies)
+            dependencies = [] if ignore_dependencies else stack.dependencies
+            self._generate_edges(stack, dependencies)
         self.graph.remove_edges_from(nx.selfloop_edges(self.graph))
 
     def _generate_edges(self, stack: Stack, dependencies: List[Stack]):
