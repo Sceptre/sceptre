@@ -778,7 +778,9 @@ class TestStackActions(object):
         )
         mock_wait_for_completion.assert_called_once_with(boto_response=ANY)
 
-    def test_execute_change_set__change_set_is_failed_for_no_changes__returns_0(self):
+    def test_execute_change_set__change_set_is_failed_for_no_changes__returns_complete(
+        self,
+    ):
         def fake_describe(service, command, kwargs):
             assert (service, command) == ("cloudformation", "describe_change_set")
             return {
@@ -788,9 +790,11 @@ class TestStackActions(object):
 
         self.actions.connection_manager.call.side_effect = fake_describe
         result = self.actions.execute_change_set(sentinel.change_set_name)
-        assert result == 0
+        assert result == StackStatus.COMPLETE
 
-    def test_execute_change_set__change_set_is_failed_for_no_updates__returns_0(self):
+    def test_execute_change_set__change_set_is_failed_for_no_updates__returns_complete(
+        self,
+    ):
         def fake_describe(service, command, kwargs):
             assert (service, command) == ("cloudformation", "describe_change_set")
             return {
@@ -800,7 +804,20 @@ class TestStackActions(object):
 
         self.actions.connection_manager.call.side_effect = fake_describe
         result = self.actions.execute_change_set(sentinel.change_set_name)
-        assert result == 0
+        assert result == StackStatus.COMPLETE
+
+    def test_execute_change_set__request_is_refused__returns_failed(self):
+        def fake_call(service, command, kwargs):
+            if command == "describe_change_set":
+                return {"Status": "CREATE_COMPLETE"}
+            raise ClientError(
+                {"Error": {"Code": "AccessDenied", "Message": "not authorized"}},
+                "ExecuteChangeSet",
+            )
+
+        self.actions.connection_manager.call.side_effect = fake_call
+        result = self.actions.execute_change_set(sentinel.change_set_name)
+        assert result == StackStatus.FAILED
 
     def test_list_change_sets_sends_correct_request(self):
         self.actions.list_change_sets()

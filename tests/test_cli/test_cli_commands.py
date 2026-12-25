@@ -554,6 +554,7 @@ class TestCli:
             del response["Changes"][0]["ResourceChange"]["VerboseProperty"]
 
         describe_command.return_value = response
+        execute_command.return_value = StackStatus.COMPLETE
 
         kwargs = {"args": ["update", "--change-set", "dev/vpc.yaml", "-y"]}
         if verbose_flag:
@@ -572,6 +573,37 @@ class TestCli:
         output = result.output.splitlines()[0]
         assert yaml.safe_load(output) == response
         assert result.exit_code == 0
+
+    @pytest.mark.parametrize(
+        "status, exit_code",
+        [(StackStatus.COMPLETE, 0), (StackStatus.FAILED, 1)],
+    )
+    def test_update_with_change_set_exit_code(self, status, exit_code):
+        self.mock_stack_actions.wait_for_cs_completion.return_value = (
+            StackChangeSetStatus.READY
+        )
+        self.mock_stack_actions.describe_change_set.return_value = {}
+        self.mock_stack_actions.execute_change_set.return_value = status
+
+        result = self.runner.invoke(
+            cli, ["update", "--change-set", "dev/vpc.yaml", "-y"]
+        )
+
+        self.mock_stack_actions.execute_change_set.assert_called_once()
+        self.mock_stack_actions.delete_change_set.assert_called_once()
+        assert result.exit_code == exit_code
+
+    @pytest.mark.parametrize(
+        "status, exit_code",
+        [(StackStatus.COMPLETE, 0), (StackStatus.FAILED, 1)],
+    )
+    def test_execute_change_set_exit_code(self, status, exit_code):
+        self.mock_stack_actions.execute_change_set.return_value = status
+
+        result = self.runner.invoke(cli, ["execute", "dev/vpc.yaml", "cs1", "-y"])
+
+        self.mock_stack_actions.execute_change_set.assert_called_once_with("cs1")
+        assert result.exit_code == exit_code
 
     @pytest.mark.parametrize("yes_flag", [True, False])
     def test_update_with_change_set_defunct(self, yes_flag):
@@ -654,6 +686,7 @@ class TestCli:
     )
     def test_change_set_commands(self, command, yes_flag):
         stack_command = command + "_change_set"
+        self.mock_stack_actions.execute_change_set.return_value = StackStatus.COMPLETE
 
         kwargs = {"args": [command, "dev/vpc.yaml", "cs1"]}
         if yes_flag:
