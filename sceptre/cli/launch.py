@@ -61,7 +61,7 @@ def launch_command(
     """
     # Process path using registered plugins (e.g., wildcard expansion)
     project_path = ctx.obj.get("project_path")
-    path, force_confirm, matched_files = process_path(
+    command_path, force_confirm, matched_files = process_path(
         path, project_path, "config", "launch"
     )
 
@@ -70,7 +70,7 @@ def launch_command(
         yes = False
 
     context = SceptreContext(
-        command_path=path,
+        command_path=command_path,
         command_params=ctx.params,
         project_path=ctx.obj.get("project_path"),
         user_variables=ctx.obj.get("user_variables"),
@@ -82,7 +82,7 @@ def launch_command(
     launcher = Launcher(context)
     launcher.print_operations(prune)
     if not yes:
-        launcher.confirm(prune)
+        launcher.confirm(prune, path)
 
     exit_code = launcher.launch(prune)
     exit(exit_code)
@@ -104,8 +104,14 @@ class Launcher:
 
         self._plan = None
 
-    def confirm(self, prune: bool):
-        self._confirm_launch(prune)
+    def confirm(self, prune: bool, display_path: Optional[str] = None):
+        """Asks the user to confirm the launch.
+
+        :param prune: Whether obsolete stacks will be pruned as part of the launch
+        :param display_path: The path to show in the prompt, if it differs from the context's
+            command_path (i.e. the user's original path, before a plugin processed it).
+        """
+        self._confirm_launch(prune, display_path)
 
     def print_operations(self, prune: bool):
         deploy_plan = self._create_deploy_plan()
@@ -205,11 +211,15 @@ class Launcher:
         delete_message = "During launch, the following stacks will be will be deleted, if they exist:"
         self._print_stacks_with_message(stacks_to_prune, delete_message)
 
-    def _confirm_launch(self, prune: bool):
+    def _confirm_launch(self, prune: bool, display_path: Optional[str] = None):
         operation_name = "launch"
         if prune:
             operation_name += " --prune"
-        confirmation(operation_name, False, command_path=self._context.command_path)
+        confirmation(
+            operation_name,
+            False,
+            command_path=display_path or self._context.command_path,
+        )
 
     def _prune(self) -> int:
         pruner = self._make_pruner(self._context, self._make_plan)

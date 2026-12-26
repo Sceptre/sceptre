@@ -92,7 +92,12 @@ class Pruner:
             context = self._context.clone()
             context.full_scan = True
             plan = self._make_plan(self._context)
-            if context.command_path == PATH_FOR_WHOLE_PROJECT:
+            # command_stack_paths narrows the command to specific stacks, so even when the command
+            # path is the project root, only those stacks may be pruned.
+            if (
+                context.command_path == PATH_FOR_WHOLE_PROJECT
+                and context.command_stack_paths is None
+            ):
                 stacks = plan.graph
             else:
                 stacks = plan.command_stacks

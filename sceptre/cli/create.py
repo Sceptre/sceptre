@@ -50,7 +50,7 @@ def create_command(
     """
     # Process path using registered plugins (e.g., wildcard expansion)
     project_path = ctx.obj.get("project_path")
-    path, force_confirm, matched_files = process_path(
+    command_path, force_confirm, matched_files = process_path(
         path, project_path, "config", "create"
     )
 
@@ -59,7 +59,7 @@ def create_command(
         yes = False
 
     context = SceptreContext(
-        command_path=path,
+        command_path=command_path,
         command_params=ctx.params,
         project_path=ctx.obj.get("project_path"),
         user_variables=ctx.obj.get("user_variables"),

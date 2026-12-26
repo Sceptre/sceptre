@@ -23,6 +23,8 @@ import logging
 from typing import Dict, Type, Tuple, Optional, List
 from importlib.metadata import entry_points
 
+from sceptre.exceptions import PathProcessorError
+
 logger = logging.getLogger(__name__)
 
 
@@ -118,6 +120,10 @@ def process_path(
     and delegates processing to that processor. If no processor can handle it,
     returns the path unchanged.
 
+    If a processor raises an error, the command is aborted. Carrying on with the
+    original path would silently drop the processor's stack restriction and
+    forced confirmation, so the command could act on more stacks than intended.
+
     :param path: The path to process
     :param project_path: The Sceptre project root path
     :param search_dir: The directory to search in (default: 'config')
@@ -127,6 +133,7 @@ def process_path(
         - force_confirm: Whether to force confirmation (False if no processor)
         - matched_files: Stacks to restrict the command to, or None for all
           stacks under processed_path (always None if no processor matched)
+    :raises PathProcessorError: If a processor raises an error
     """
     processors = get_registered_processors()
 
@@ -141,8 +148,9 @@ def process_path(
                 return processor.process(path, project_path, search_dir, command)
 
         except Exception as e:
-            logger.warning(f"Error in path processor '{name}': {e}")
-            continue
+            raise PathProcessorError(
+                f"Path processor plugin '{name}' failed on path '{path}': {e}"
+            ) from e
 
     # No processor matched, return path unchanged
     logger.debug("No path processor matched, using path as-is")

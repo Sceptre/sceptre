@@ -1,14 +1,19 @@
 from unittest.mock import MagicMock, patch
 
+import pytest
 from click.testing import CliRunner
 
 from sceptre.cli import path_processor
+from sceptre.cli.create import create_command
 from sceptre.cli.delete import delete_command
+from sceptre.cli.launch import launch_command
 from sceptre.cli.path_processor import (
     PathProcessor,
     get_registered_processors,
     process_path,
 )
+from sceptre.cli.update import update_command
+from sceptre.exceptions import PathProcessorError
 
 
 class WildcardProcessor(PathProcessor):
@@ -26,6 +31,14 @@ class NeverProcessor(PathProcessor):
 
 class BrokenProcessor(PathProcessor):
     def can_process(self, path):
+        raise RuntimeError("boom")
+
+
+class CrashingProcessor(PathProcessor):
+    def can_process(self, path):
+        return True
+
+    def process(self, path, project_path, search_dir, command):
         raise RuntimeError("boom")
 
 
@@ -95,14 +108,16 @@ class TestProcessPath:
                 ["dev/a.yaml", "dev/b.yaml"],
             )
 
-    def test_skips_processor_that_raises(self):
+    @pytest.mark.parametrize("processor", [BrokenProcessor, CrashingProcessor])
+    def test_processor_that_raises__aborts_instead_of_using_original_path(
+        self, processor
+    ):
         with patch_entry_points(
-            make_entry_point("broken", BrokenProcessor),
+            make_entry_point("broken", processor),
             make_entry_point("wildcard", WildcardProcessor),
         ):
-            path, force_confirm, _ = process_path("dev/*.yaml", "/project")
-        assert path == "dev"
-        assert force_confirm is True
+            with pytest.raises(PathProcessorError, match="'broken'.*'dev'.*boom"):
+                process_path("dev", "/project")
 
 
 class TestCliIntegration:
@@ -132,3 +147,58 @@ class TestCliIntegration:
         assert mock_confirmation.call_args.args[1] is False
         assert mock_context.call_args.kwargs["command_path"] == "dev"
         assert mock_context.call_args.kwargs["command_stack_paths"] == ["dev/a.yaml"]
+
+    @pytest.mark.parametrize(
+        "module,command,args",
+        [
+            ("create", create_command, ["dev", "--yes"]),
+            ("update", update_command, ["dev", "--yes"]),
+            ("launch", launch_command, ["dev", "--yes"]),
+            ("delete", delete_command, ["dev", "--yes"]),
+        ],
+    )
+    def test_plugin_error_stops_command_before_planning(self, module, command, args):
+        ctx_obj = {"project_path": "/project"}
+        with patch_entry_points(make_entry_point("crashing", CrashingProcessor)), patch(
+            f"sceptre.cli.{module}.SceptreContext"
+        ) as mock_context:
+            result = CliRunner().invoke(command, args, obj=ctx_obj)
+
+        assert result.exit_code == 1
+        assert "'crashing' failed" in result.output
+        mock_context.assert_not_called()
+
+    @pytest.mark.parametrize(
+        "module,command,args,operation",
+        [
+            ("create", create_command, [], "create"),
+            ("create", create_command, ["my-cs"], "create change set 'my-cs' for"),
+            ("update", update_command, [], "update"),
+            ("launch", launch_command, [], "launch"),
+            ("launch", launch_command, ["--prune"], "launch --prune"),
+            ("delete", delete_command, [], "delete"),
+        ],
+    )
+    def test_prompt_shows_original_path_and_command_uses_processed_path(
+        self, module, command, args, operation
+    ):
+        ctx_obj = {"project_path": "/project"}
+        with patch_entry_points(make_entry_point("wildcard", WildcardProcessor)), patch(
+            f"sceptre.cli.{module}.SceptreContext"
+        ) as mock_context, patch(
+            f"sceptre.cli.{module}.SceptrePlan"
+        ) as mock_plan, patch(
+            "sceptre.cli.launch.Launcher.print_operations"
+        ):
+            mock_plan.return_value.delete.__name__ = "delete"
+            result = CliRunner().invoke(
+                command, ["dev/*.yaml", *args, "--yes"], obj=ctx_obj, input="n\n"
+            )
+
+        assert f"Do you want to {operation} 'dev/*.yaml'" in result.output
+        assert result.exit_code == 1
+        assert mock_context.call_args.kwargs["command_path"] == "dev"
+        assert mock_context.call_args.kwargs["command_stack_paths"] == [
+            "dev/a.yaml",
+            "dev/b.yaml",
+        ]

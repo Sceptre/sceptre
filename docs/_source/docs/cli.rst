@@ -170,8 +170,12 @@ resolved as usual). Return ``None`` to act on every stack under
 
 The first registered processor whose ``can_process`` returns ``True`` handles
 the path. If it returns ``force_confirm=True``, Sceptre asks for confirmation
-even when ``--yes`` was passed. Plugins that fail to load or raise errors are
-logged as warnings and skipped.
+even when ``--yes`` was passed. The prompt shows the path as the user typed it, so
+plugins should print the stacks they matched.
+
+Plugins that fail to load are logged as warnings and skipped. If a loaded plugin
+raises an error while handling the path, the command is aborted without acting on
+any stacks.
 
 Command reference
 -----------------
