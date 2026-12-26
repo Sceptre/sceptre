@@ -221,6 +221,12 @@ class CannotPruneStackError(SceptreException):
     """
 
 
+class PathProcessorError(SceptreException):
+    """
+    Error raised when a path processor plugin fails while handling a command's path.
+    """
+
+
 class InvalidResolverArgumentError(SceptreException):
     """
     Indicates a resolver argument is invalid in some way.

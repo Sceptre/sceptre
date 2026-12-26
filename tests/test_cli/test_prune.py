@@ -141,6 +141,33 @@ class TestPruner:
         assert self.plans[0].executions[0][0] == "delete"
         assert set(self.executed_stacks) == {self.all_stacks[4]}
 
+    def test_prune__whole_project_with_command_stack_paths__deletes_only_obsolete_command_stacks(
+        self,
+    ):
+        self.context.command_stack_paths = {
+            "stacks/stack-2.yaml",
+            "stacks/stack-4.yaml",
+        }
+        self.all_stacks[4].obsolete = True
+        self.all_stacks[5].obsolete = True
+
+        self.pruner.prune()
+
+        assert self.executed_stacks == [self.all_stacks[4]]
+
+    def test_prune__whole_project_with_command_stack_paths__none_obsolete__deletes_nothing(
+        self,
+    ):
+        self.context.command_stack_paths = {
+            "stacks/stack-2.yaml",
+            "stacks/stack-4.yaml",
+        }
+        self.all_stacks[5].obsolete = True
+
+        assert self.pruner.prune_count == 0
+        assert self.pruner.prune() == 0
+        assert self.plans[0].executions == []
+
     def test_prune__obsolete_stacks__returns_zero(self):
         self.all_stacks[4].obsolete = True
         self.all_stacks[5].obsolete = True
