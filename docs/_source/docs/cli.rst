@@ -34,6 +34,17 @@ environment variable:
    env | grep SCEPTRE
    SCEPTRE_<output_name>=<output_value>
 
+Exclude Obsolete Stacks from Outputs
+------------------------------------
+
+After pruning, you can exclude stack configurations still marked ``obsolete: true``
+from output listings:
+
+``sceptre list outputs STACKGROUP --exclude-obsolete``
+
+Without this option, output listings include all stacks in the plan as before.
+Errors describing non-obsolete stacks are not suppressed.
+
 Variable Handling
 -----------------
 

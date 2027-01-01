@@ -727,6 +727,59 @@ class TestCli:
         assert result.exit_code == 0
         assert json.loads(result.output) == [outputs]
 
+    def test_list_outputs_exclude_obsolete(self):
+        obsolete = MagicMock(spec=Stack, obsolete=True, dependencies=[])
+        obsolete.name = "obsolete-stack"
+        stacks = {self.mock_stack, obsolete}
+        self.mock_config_reader.construct_stacks.return_value = stacks, stacks
+        missing = MagicMock(spec=StackActions)
+        missing.describe_outputs.side_effect = ClientError(
+            {"Error": {"Code": "ValidationError", "Message": "Stack does not exist"}},
+            "DescribeStacks",
+        )
+        outputs = {"mock-stack": [{"OutputKey": "Key", "OutputValue": "Value"}]}
+        self.mock_stack_actions.describe_outputs.return_value = outputs
+        self.mock_StackActions.side_effect = {
+            self.mock_stack: self.mock_stack_actions,
+            obsolete: missing,
+        }.__getitem__
+
+        result = self.runner.invoke(cli, ["--output", "json", "list", "outputs", "dev"])
+        assert result.exit_code == 1
+        missing.describe_outputs.assert_called_once()
+
+        self.mock_StackActions.reset_mock()
+        missing.reset_mock()
+        result = self.runner.invoke(
+            cli,
+            ["--output", "json", "list", "outputs", "--exclude-obsolete", "dev"],
+        )
+        assert result.exit_code == 0
+        assert json.loads(result.output) == [outputs]
+        self.mock_StackActions.assert_called_once_with(self.mock_stack)
+        missing.describe_outputs.assert_not_called()
+
+    def test_list_outputs_exclude_obsolete_keeps_errors_for_active_stacks(self):
+        self.mock_stack_actions.describe_outputs.side_effect = ClientError(
+            {"Error": {"Code": "ValidationError", "Message": "Active stack missing"}},
+            "DescribeStacks",
+        )
+        result = self.runner.invoke(
+            cli, ["list", "outputs", "--exclude-obsolete", "dev/vpc.yaml"]
+        )
+        assert result.exit_code == 1
+        assert "Active stack missing" in result.output
+
+    def test_list_outputs_exclude_obsolete_all_obsolete(self):
+        self.mock_stack.obsolete = True
+        result = self.runner.invoke(
+            cli,
+            ["--output", "json", "list", "outputs", "--exclude-obsolete", "dev"],
+        )
+        assert result.exit_code == 0
+        assert json.loads(result.output) == []
+        self.mock_StackActions.assert_not_called()
+
     def test_list_outputs_yaml(self):
         outputs = {"OutputKey": "Key", "OutputValue": "Value"}
         self.mock_stack_actions.describe_outputs.return_value = outputs

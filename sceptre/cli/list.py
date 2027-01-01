@@ -111,9 +111,14 @@ def write_outputs(export, responses, plan, context):
     type=click.Choice(["envvar", "stackoutput", "stackoutputexternal"]),
     help="Specify the export formatting.",
 )
+@click.option(
+    "--exclude-obsolete",
+    is_flag=True,
+    help="Skip stacks configured with obsolete: true.",
+)
 @click.pass_context
 @catch_exceptions
-def list_outputs(ctx, path, export):
+def list_outputs(ctx, path, export, exclude_obsolete):
     """
     List outputs for stack.
     \f
@@ -121,6 +126,8 @@ def list_outputs(ctx, path, export):
     :type path: str
     :param export: Specify the export formatting.
     :type export: str
+    :param exclude_obsolete: Skip stacks configured with obsolete: true.
+    :type exclude_obsolete: bool
     """
     context = SceptreContext(
         command_path=path,
@@ -133,6 +140,9 @@ def list_outputs(ctx, path, export):
     )
 
     plan = SceptrePlan(context)
+    if exclude_obsolete:
+        plan.resolve(plan.describe_outputs.__name__)
+        plan.filter(lambda stack: not stack.obsolete)
     responses = [response for response in plan.describe_outputs().values() if response]
 
     write_outputs(export, responses, plan, context)
